@@ -1,0 +1,222 @@
+{% extends 'admin_panel/base.html' %}
+{% load static %}
+
+{% block title %}Doctor Overview / Patients Record - SmartSight{% endblock %}
+
+{% block content %}
+    <style>
+        .page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1.5rem;
+        }
+
+        .page-header h2 {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .search-input-group {
+            max-width: 280px;
+        }
+
+        /* Card container */
+        .card-table {
+            background: #fff;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead {
+            background-color: #f8f9fa;
+        }
+
+        thead th {
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #555;
+        }
+
+        tbody td {
+            padding: 12px;
+            vertical-align: middle;
+        }
+
+        tbody tr:hover {
+            background-color: #f6f8fa;
+        }
+
+        /* Badge styles for severity */
+        .badge-status {
+            display: inline-block;
+            padding: 0.35em 0.65em;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            text-transform: capitalize;
+        }
+
+        .badge-status.low {
+            background-color: #e6f4ea;
+            color: #1e7d34;
+        }
+
+        .badge-status.medium {
+            background-color: #fff4e5;
+            color: #b26a00;
+        }
+
+        .badge-status.high {
+            background-color: #fdecea;
+            color: #d93025;
+        }
+
+        /* Buttons */
+        .view-details-btn,
+        .archive-btn {
+            border: none;
+            padding: 6px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: background-color 0.2s ease;
+        }
+
+        .view-details-btn {
+            background-color: #0d6efd;
+            color: #fff;
+        }
+
+        .view-details-btn:hover {
+            background-color: #0b5ed7;
+        }
+
+        .archive-btn {
+            background-color: #6c757d;
+            color: #fff;
+        }
+
+        .archive-btn:hover {
+            background-color: #5a6268;
+        }
+
+        .text-center {
+            text-align: center;
+            color: #777;
+            font-style: italic;
+        }
+    </style>
+
+    <div class="page-header">
+        <h2>Doctor Overview / Patients Record</h2>
+        <div class="input-group search-input-group">
+            <input type="text" id="searchInput" class="form-control" placeholder="Search">
+            <span class="input-group-text"><i class="bi bi-search"></i></span>
+        </div>
+    </div>
+
+    <div id="patientsRecordTable" class="card-table">
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>Last Name</th>
+                    <th>First Name</th>
+                    <th>Age</th>
+                    <th>Appointment Date & Time</th>
+                    <th>Severity</th>
+                    <th>View Details</th>
+                    <th>Archive</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for patient in patients %}
+                <tr>
+                    <td>{{ patient.patient_last_name }}</td>
+                    <td>{{ patient.patient_first_name }}</td>
+                    <td>{{ patient.patient_age }}</td>
+                    <td>{{ patient.appointment_datetime|date:"F d, Y P" }}</td>
+                    <td>
+                        <span class="badge-status {{ patient.severity|lower }}">{{ patient.severity }}</span>
+                    </td>
+                    <td>
+                        <button class="view-details-btn" data-id="{{ patient.id }}">View Details</button>
+                    </td>
+                    <td>
+                        <button class="archive-btn" data-id="{{ patient.id }}"><i class="bi bi-download"></i></button>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="7" class="text-center">No patient records found.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+{% endblock content %}
+
+{% block extra_js %}
+    <script>
+        // Search functionality
+        document.getElementById('searchInput').addEventListener('input', function () {
+            let filter = this.value.toLowerCase();
+            let rows = document.querySelectorAll('#patientsRecordTable tbody tr');
+            rows.forEach(row => {
+                let text = row.textContent.toLowerCase();
+                row.style.display = text.includes(filter) ? '' : 'none';
+            });
+        });
+
+        // AJAX for Archive button
+        document.addEventListener('DOMContentLoaded', function() {
+            document.getElementById('patientsRecordTable').addEventListener('click', function(event) {
+                if (event.target.closest('.archive-btn')) {
+                    const button = event.target.closest('.archive-btn');
+                    const patientId = button.dataset.id;
+                    
+                    if (confirm('Are you sure you want to archive this patient record?')) {
+                        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+                        
+                        fetch('{% url "archive_patient" %}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/x-www-form-urlencoded',
+                                'X-CSRFToken': csrfToken
+                            },
+                            body: `id=${patientId}`
+                        })
+                        .then(response => response.json())
+                        .then(data => {
+                            if (data.success) {
+                                alert(data.message);
+                                button.closest('tr').remove();
+                            } else {
+                                alert('Error: ' + data.error);
+                            }
+                        })
+                        .catch(error => {
+                            console.error('Error:', error);
+                            alert('An error occurred while archiving.');
+                        });
+                    }
+                }
+            });
+
+            // View Details button handler
+            document.querySelectorAll('.view-details-btn').forEach(button => {
+                button.addEventListener('click', function() {
+                    const patientId = this.dataset.id;
+                    alert('Viewing details for Patient ID: ' + patientId + ' (Backend integration needed)');
+                });
+            });
+        });
+    </script>
+{% endblock %}
